@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en" data-theme="slate">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SchemaLoom — SQLite Visual Studio &amp; Migration Designer</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-mark" aria-hidden="true">SL</div>
+        <div>
+          <div class="brand-name">SchemaLoom</div>
+          <div class="brand-sub" id="db-meta">Loading database…</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Workspace Views">
+        <button class="tab active" data-view="graph" role="tab" aria-selected="true">
+          <span class="tab-key">1</span> ER Graph
+        </button>
+        <button class="tab" data-view="sql" role="tab" aria-selected="false">
+          <span class="tab-key">2</span> SQL Studio
+        </button>
+        <button class="tab" data-view="migrations" role="tab" aria-selected="false">
+          <span class="tab-key">3</span> Migrations
+        </button>
+        <button class="tab" data-view="profiler" role="tab" aria-selected="false">
+          <span class="tab-key">4</span> Profiler
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <select id="theme-select" aria-label="Theme" title="Switch theme">
+          <option value="slate">Midnight Slate</option>
+          <option value="paper">Warm Paper</option>
+          <option value="ocean">Solarized Ocean</option>
+          <option value="emerald">Emerald Terminal</option>
+        </select>
+        <button class="btn ghost" id="btn-export-schema" title="Download schema JSON">Export JSON</button>
+        <button class="btn ghost icon-btn" id="btn-help" title="Keyboard shortcuts (?)">?</button>
+      </div>
+    </header>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <span>Tables</span>
+          <span class="badge" id="table-count">0</span>
+        </div>
+        <div class="search-wrap">
+          <input id="table-filter" type="search" placeholder="Filter tables…" autocomplete="off" />
+        </div>
+        <ul id="table-list" class="table-list"></ul>
+        <div class="sidebar-footer">
+          <div class="stat-row"><span>Total rows</span><strong id="total-rows">0</strong></div>
+          <div class="stat-row"><span>DB size</span><strong id="db-size">0 KB</strong></div>
+          <div class="stat-row"><span>Relations</span><strong id="edge-count">0</strong></div>
+        </div>
+      </aside>
+
+      <main class="main-pane">
+        <!-- VIEW 1: ER GRAPH -->
+        <section id="view-graph" class="view active">
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <button class="btn" id="btn-auto-layout">Auto-Layout</button>
+              <button class="btn ghost" id="btn-zoom-in">Zoom +</button>
+              <button class="btn ghost" id="btn-zoom-out">Zoom −</button>
+              <button class="btn ghost" id="btn-zoom-reset">Reset View</button>
+            </div>
+            <div class="toolbar-hint">Drag tables to rearrange · Click a table to inspect &amp; profile</div>
+          </div>
+          <div class="graph-container" id="graph-container">
+            <svg id="er-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </section>
+
+        <!-- VIEW 2: SQL STUDIO -->
+        <section id="view-sql" class="view">
+          <div class="sql-layout">
+            <div class="sql-editor-pane">
+              <div class="toolbar">
+                <div class="toolbar-group">
+                  <button class="btn primary" id="btn-run-sql">Run Query <span class="kbd">⌘↵</span></button>
+                  <button class="btn ghost" id="btn-explain-sql">Explain Plan</button>
+                  <button class="btn ghost" id="btn-export-csv">Export CSV</button>
+                </div>
+                <select id="preset-select" aria-label="Sample queries">
+                  <option value="">Load sample query…</option>
+                  <option value="revenue">Revenue by month (Chart)</option>
+                  <option value="categories">Top categories by sales</option>
+                  <option value="plans">Users by plan tier</option>
+                  <option value="events">Event latency by name</option>
+                  <option value="reviews">Top rated products</option>
+                </select>
+              </div>
+              <textarea id="sql-input" spellcheck="false" placeholder="Write SQLite query here…">SELECT
+  substr(ordered_at, 1, 7) AS month,
+  ROUND(SUM(total_cents) / 100.0, 2) AS revenue_usd,
+  COUNT(*) AS orders
+FROM orders
+GROUP BY month
+ORDER BY month;</textarea>
+              <div id="sql-error" class="error-banner hidden"></div>
+            </div>
+
+            <div class="sql-results-pane">
+              <div class="toolbar">
+                <div class="toolbar-group">
+                  <button class="btn ghost active-sub" id="sub-table">Table</button>
+                  <button class="btn ghost" id="sub-chart">Chart</button>
+                  <button class="btn ghost" id="sub-plan">Query Plan</button>
+                  <button class="btn ghost" id="sub-history">History</button>
+                </div>
+                <div class="toolbar-group">
+                  <select id="chart-type" class="hidden" aria-label="Chart type">
+                    <option value="bar">Bar Chart</option>
+                    <option value="line">Line Chart</option>
+                    <option value="donut">Donut Chart</option>
+                  </select>
+                  <span id="query-meta" class="meta-pill">Ready</span>
+                </div>
+              </div>
+              <div id="result-table-wrap" class="result-wrap"></div>
+              <div id="result-chart-wrap" class="result-wrap chart-wrap hidden"></div>
+              <div id="result-plan-wrap" class="result-wrap hidden"></div>
+              <div id="result-history-wrap" class="result-wrap hidden"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: MIGRATIONS -->
+        <section id="view-migrations" class="view">
+          <div class="mig-layout">
+            <div class="mig-builder card">
+              <div class="card-head">
+                <h3>Design Schema Migration</h3>
+                <div class="toolbar-group">
+                  <button class="btn ghost" id="btn-undo" title="Undo draft (⌘Z)">Undo</button>
+                  <button class="btn ghost" id="btn-redo" title="Redo draft (⌘⇧Z)">Redo</button>
+                </div>
+              </div>
+
+              <label class="field">
+                <span>Operation</span>
+                <select id="mig-type">
+                  <option value="create_table">Create Table</option>
+                  <option value="add_column">Add Column</option>
+                  <option value="create_index">Create Index</option>
+                  <option value="rename_table">Rename Table</option>
+                  <option value="drop_column">Drop Column</option>
+                  <option value="drop_table">Drop Table</option>
+                  <option value="raw_sql">Raw SQL</option>
+                </select>
+              </label>
+
+              <div id="mig-fields"></div>
+
+              <div class="mig-actions">
+                <button class="btn" id="btn-preview-mig">Preview SQL Diff</button>
+                <button class="btn primary" id="btn-apply-mig">Apply Migration</button>
+              </div>
+              <div id="mig-error" class="error-banner hidden"></div>
+            </div>
+
+            <div class="mig-preview card">
+              <div class="card-head">
+                <h3>Generated Up / Down SQL</h3>
+                <span id="mig-risk" class="risk-badge low">low risk</span>
+              </div>
+              <div id="mig-warnings" class="warn-box hidden"></div>
+              <div class="sql-diff-label">UP (Forward Migration)</div>
+              <pre id="mig-up-sql" class="code-box">-- Choose an operation and click Preview SQL Diff</pre>
+              <div class="sql-diff-label">DOWN (Rollback)</div>
+              <pre id="mig-down-sql" class="code-box">-- Reversible rollback SQL appears here</pre>
+              <button class="btn ghost" id="btn-download-sql">Download .sql File</button>
+            </div>
+          </div>
+
+          <div class="card mig-history-card">
+            <div class="card-head">
+              <h3>Applied Migrations</h3>
+              <span class="badge" id="mig-count">0</span>
+            </div>
+            <div id="mig-history-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: PROFILER -->
+        <section id="view-profiler" class="view">
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <label class="inline-label" for="profiler-table-select">Table:</label>
+              <select id="profiler-table-select"></select>
+              <button class="btn ghost" id="btn-refresh-profile">Refresh Profile</button>
+            </div>
+            <div id="profiler-meta" class="meta-pill">Select a table</div>
+          </div>
+          <div id="profiler-grid" class="profiler-grid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- HELP MODAL -->
+  <div id="help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card">
+      <div class="card-head">
+        <h3 id="help-title">Keyboard Shortcuts</h3>
+        <button class="btn ghost" id="btn-close-help">Esc</button>
+      </div>
+      <div class="shortcut-grid">
+        <div><kbd>1</kbd> ER Schema Graph</div>
+        <div><kbd>2</kbd> SQL Studio &amp; Charts</div>
+        <div><kbd>3</kbd> Schema Migrations</div>
+        <div><kbd>4</kbd> Column Profiler</div>
+        <div><kbd>⌘ / Ctrl</kbd> + <kbd>↵</kbd> Run SQL Query</div>
+        <div><kbd>?</kbd> Toggle Shortcuts Help</div>
+        <div><kbd>Esc</kbd> Close Modal</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

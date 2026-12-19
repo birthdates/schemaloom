@@ -1,0 +1,12 @@
+/_build/
+/cover/
+/deps/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+*.tar
+/schemaloom
+/priv/demo/*.db
+/priv/demo/.schemaloom_state.json
+.DS_Store
